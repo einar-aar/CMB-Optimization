@@ -1,0 +1,2 @@
+
+checker_small.cpp, checker.c, CMakeLists.txt, flower.ppm, image_processing_baseline.c, image_processing_c.c, image_processing_opencl.cl, image_processing_opencl.cpp, image_processing_reference.c, Makefile, ppm.c and .h were all given as part of the course TDT4260 Computer ARchitecture NTNU course. Files have however been modified.
