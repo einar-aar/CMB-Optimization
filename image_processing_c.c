@@ -51,68 +51,169 @@ PPMImage * convertToPPPMImage(AccurateImage *imageIn) {
     return imageOut;
 }
 
-// blur one color channel
-void blurIteration(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int size) {
-	
-	// Iterate over each pixel
-	for(int senterX = 0; senterX < imageIn->x; senterX++) {
+// Blur helper functions
+// Set colour
+void setPixelColour(AccurateImage *image, int colourType, int pixel, double val) {
 
-		for(int senterY = 0; senterY < imageIn->y; senterY++) {
+	switch(colourType) {
 
-			// For each pixel we compute the magic number
-			double sum = 0;
-			int countIncluded = 0;
-			for(int x = -size; x <= size; x++) {
-
-				for(int y = -size; y <= size; y++) {
-					int currentX = senterX + x;
-					int currentY = senterY + y;
-
-					// Check if we are outside the bounds
-					if(currentX < 0)
-						continue;
-					if(currentX >= imageIn->x)
-						continue;
-					if(currentY < 0)
-						continue;
-					if(currentY >= imageIn->y)
-						continue;
-
-					// Now we can begin
-					int numberOfValuesInEachRow = imageIn->x;
-					int offsetOfThePixel = (numberOfValuesInEachRow * currentY + currentX);
-					if(colourType == 0)
-						sum += imageIn->data[offsetOfThePixel].red;
-					if(colourType == 1)
-						sum += imageIn->data[offsetOfThePixel].green;
-					if(colourType == 2)
-						sum += imageIn->data[offsetOfThePixel].blue;
-
-					// Keep track of how many values we have included
-					countIncluded++;
-				}
-
-			}
-
-			// Now we compute the final value
-			double value = sum / countIncluded;
-
-
-			// Update the output image
-			int numberOfValuesInEachRow = imageOut->x; // R, G and B
-			int offsetOfThePixel = (numberOfValuesInEachRow * senterY + senterX);
-			if(colourType == 0)
-				imageOut->data[offsetOfThePixel].red = value;
-			if(colourType == 1)
-				imageOut->data[offsetOfThePixel].green = value;
-			if(colourType == 2)
-				imageOut->data[offsetOfThePixel].blue = value;
-		}
-
+		case 0:
+			image->data[pixel].red = val;
+			break;
+		case 1:
+			image->data[pixel].green = val;
+			break;
+		case 2:
+			image->data[pixel].blue = val;
+			break;
+		default:
+			break;
 	}
-	
 }
 
+// Get colour
+double getPixelColour(AccurateImage *image, int colourType, int pixel) {
+
+	switch(colourType) {
+
+		case 0:
+			return image->data[pixel].red;
+		case 1:
+			return image->data[pixel].green;
+		case 2:
+			return image->data[pixel].blue;
+		default:
+			return 0.0;
+	}
+}
+
+// Blur horizontal lines (rows) first with a sliding window approach
+void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int size) {
+
+	int h = imageIn->y;
+	int w = imageIn->x;
+
+	for (int y = 0; y < h; y++) {
+
+		int countIncluded = 0;
+		double sum = 0.0;
+
+		// Summarize pixel values across first window
+		for (int x = -size; x <= size; x++) {
+
+			if (x < 0 || x >= w) continue;
+
+			int pixelOffset = x + y * w;
+			sum += getPixelColour(imageIn, colourType, pixelOffset);
+			countIncluded++;
+		}
+		double average = sum / countIncluded;
+
+		// Set values for first column
+		int outputPixelOffset = y * w;
+		setPixelColour(imageOut, colourType, outputPixelOffset, average);
+
+		// Slide window one column
+		for (int x = 1; x < w; x++) {
+			
+			// Add new column
+			int newColumn = x + size;
+			if (newColumn < w) {
+
+				int offset = newColumn + y * w;
+				sum += getPixelColour(imageIn, colourType, offset);
+				countIncluded++;
+			}
+
+			// Remove oldest column
+			int oldColumn = x - 1 - size;
+			if (oldColumn >= 0) {
+
+				int offset = oldColumn + y * w;
+				sum -= getPixelColour(imageIn, colourType, offset);
+				countIncluded--;
+			}
+
+			average = sum / countIncluded;
+			outputPixelOffset = x + y * w;
+			setPixelColour(imageOut, colourType, outputPixelOffset, average);
+		}
+	}
+}
+
+// Blur vertical lines (columns) next, again with sliding window
+void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int size) {
+
+	int h = imageIn->y;
+	int w = imageIn->x;
+
+	for (int x = 0; x < w; x++) {
+
+		int countIncluded = 0;
+		double sum = 0.0;
+
+		// Summarize pixel values across first row
+		for (int y = -size; y <= size; y++) {
+
+			if (y < 0 || y >= h) continue;
+
+			int offset = x + y * w;
+			sum += getPixelColour(imageIn, colourType, offset);
+			countIncluded++;
+		}
+		double average = sum / countIncluded;
+
+		// Set values for first row
+		int outputPixelOffset = x;
+		setPixelColour(imageOut, colourType, outputPixelOffset, average);
+
+		// Slide window one row higher
+		for (int y = 1; y < h; y++) {
+
+			// Add new row
+			int newRow = y + size;
+			if (newRow < h) {
+
+				int offset = x + newRow * w;
+				sum += getPixelColour(imageIn, colourType, offset);
+				countIncluded++;
+			}
+
+			// Remove oldest row
+			int oldRow = y - 1 - size;
+			if (oldRow >= 0) {
+
+				int offset = x + oldRow * w;
+				sum -= getPixelColour(imageIn, colourType, offset);
+				countIncluded--;
+			}
+
+			average = sum / countIncluded;
+			outputPixelOffset = x + y * w;
+			setPixelColour(imageOut, colourType, outputPixelOffset, average);
+		}
+	}
+}
+
+// Blur one colour channel with sliding window
+void blurIteration(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int size) {
+
+	// Need to set up an temporary image to perform operations on, to ensure all row operations
+	// blurY operates on pixels after blurX, and not updated values during blurY
+	AccurateImage tempImage;
+	tempImage.data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * imageIn->x * imageIn->y);
+	tempImage.x = imageIn->x;
+	tempImage.y = imageIn->y;
+
+	// Blur rows
+	blurX(&tempImage, imageIn, colourType, size);
+
+	// Blur columns
+	blurY(imageOut, &tempImage, colourType, size);
+
+	// Free temporary data
+	free(tempImage.data);
+}
 
 // Perform the final step, and return it as ppm.
 PPMImage * imageDifference(AccurateImage *imageInSmall, AccurateImage *imageInLarge) {
