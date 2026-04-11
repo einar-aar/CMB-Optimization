@@ -87,28 +87,8 @@ static inline double getPixelColour(AccurateImage *image, int colourType, int pi
 	}
 }
 
-// Transpose function for better cache locality for blurY
-static void transpose(AccurateImage *imageOut, AccurateImage *imageIn, int colourType) {
-
-	int inputW = imageIn->x;
-	int inputH = imageIn->y;
-
-	for (int y = 0; y < inputH; y++) {
-
-		for (int x = 0; x < inputW; x++) {
-
-			int outputPixel = x * inputH + y;
-			int inputPixel = y * inputW + x;
-			
-			double inputPixelValue = getPixelColour(imageIn, colourType, inputPixel);
-			setPixelColour(imageOut, colourType, outputPixel, inputPixelValue);
-		}
-	}
-}
-
-
 // Blur horizontal lines (rows) first with a sliding window approach
-void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int size) {
+void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 
 	int h = imageIn->y;
 	int w = imageIn->x;
@@ -116,7 +96,9 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 	for (int y = 0; y < h; y++) {
 
 		int countIncluded = 0;
-		double sum = 0.0;
+		double sumRed = 0.0;
+		double sumGreen = 0.0;
+		double sumBlue = 0.0;
 
 		// Summarize pixel values across first window
 		for (int x = -size; x <= size; x++) {
@@ -124,14 +106,23 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 			if (x < 0 || x >= w) continue;
 
 			int pixelOffset = x + y * w;
-			sum += getPixelColour(imageIn, colourType, pixelOffset);
+
+			sumRed += imageIn->data[pixelOffset].red;
+			sumGreen += imageIn->data[pixelOffset].green;
+			sumBlue += imageIn->data[pixelOffset].blue;
+
 			countIncluded++;
 		}
-		double average = sum / countIncluded;
+
+		double averageRed = sumRed / countIncluded;
+		double averageGreen = sumGreen / countIncluded;
+		double averageBlue = sumBlue / countIncluded;
 
 		// Set values for first column
 		int outputPixelOffset = y * w;
-		setPixelColour(imageOut, colourType, outputPixelOffset, average);
+		imageOut->data[outputPixelOffset].red = averageRed;
+		imageOut->data[outputPixelOffset].green = averageGreen;
+		imageOut->data[outputPixelOffset].blue = averageBlue;
 
 		// Slide window one column
 		for (int x = 1; x < w; x++) {
@@ -140,8 +131,12 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 			int newColumn = x + size;
 			if (newColumn < w) {
 
-				int offset = newColumn + y * w;
-				sum += getPixelColour(imageIn, colourType, offset);
+				int pixelOffset = newColumn + y * w;
+
+				sumRed += imageIn->data[pixelOffset].red;
+				sumGreen += imageIn->data[pixelOffset].green;
+				sumBlue += imageIn->data[pixelOffset].blue;
+
 				countIncluded++;
 			}
 
@@ -149,20 +144,28 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 			int oldColumn = x - 1 - size;
 			if (oldColumn >= 0) {
 
-				int offset = oldColumn + y * w;
-				sum -= getPixelColour(imageIn, colourType, offset);
+				int pixelOffset = oldColumn + y * w;
+				sumRed -= imageIn->data[pixelOffset].red;
+				sumGreen -= imageIn->data[pixelOffset].green;
+				sumBlue -= imageIn->data[pixelOffset].blue;
 				countIncluded--;
 			}
 
-			average = sum / countIncluded;
+			averageRed = sumRed / countIncluded;
+			averageGreen = sumGreen / countIncluded;
+			averageBlue = sumBlue / countIncluded;
+
 			outputPixelOffset = x + y * w;
-			setPixelColour(imageOut, colourType, outputPixelOffset, average);
+
+			imageOut->data[outputPixelOffset].red = averageRed;
+			imageOut->data[outputPixelOffset].green = averageGreen;
+			imageOut->data[outputPixelOffset].blue = averageBlue;
 		}
 	}
 }
 
 // Blur vertical lines (columns) next, again with sliding window
-void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int size) {
+void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 
 	int h = imageIn->y;
 	int w = imageIn->x;
@@ -170,22 +173,34 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 	for (int x = 0; x < w; x++) {
 
 		int countIncluded = 0;
-		double sum = 0.0;
+		double sumRed = 0.0;
+		double sumGreen = 0.0;
+		double sumBlue = 0.0;
 
 		// Summarize pixel values across first row
 		for (int y = -size; y <= size; y++) {
 
 			if (y < 0 || y >= h) continue;
 
-			int offset = x + y * w;
-			sum += getPixelColour(imageIn, colourType, offset);
+			int pixelOffset = x + y * w;
+
+			sumRed += imageIn->data[pixelOffset].red;
+			sumGreen += imageIn->data[pixelOffset].green;
+			sumBlue += imageIn->data[pixelOffset].blue;
+
 			countIncluded++;
 		}
-		double average = sum / countIncluded;
+
+		double averageRed = sumRed / countIncluded;
+		double averageGreen = sumGreen / countIncluded;
+		double averageBlue = sumBlue / countIncluded;
 
 		// Set values for first row
 		int outputPixelOffset = x;
-		setPixelColour(imageOut, colourType, outputPixelOffset, average);
+
+		imageOut->data[outputPixelOffset].red = averageRed;
+		imageOut->data[outputPixelOffset].green = averageGreen;
+		imageOut->data[outputPixelOffset].blue = averageBlue;
 
 		// Slide window one row higher
 		for (int y = 1; y < h; y++) {
@@ -194,8 +209,12 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 			int newRow = y + size;
 			if (newRow < h) {
 
-				int offset = x + newRow * w;
-				sum += getPixelColour(imageIn, colourType, offset);
+				int pixelOffset = x + newRow * w;
+				
+				sumRed += imageIn->data[pixelOffset].red;
+				sumGreen += imageIn->data[pixelOffset].green;
+				sumBlue += imageIn->data[pixelOffset].blue;
+
 				countIncluded++;
 			}
 
@@ -203,32 +222,36 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 			int oldRow = y - 1 - size;
 			if (oldRow >= 0) {
 
-				int offset = x + oldRow * w;
-				sum -= getPixelColour(imageIn, colourType, offset);
+				int pixelOffset = x + oldRow * w;
+				
+				sumRed -= imageIn->data[pixelOffset].red;
+				sumGreen -= imageIn->data[pixelOffset].green;
+				sumBlue -= imageIn->data[pixelOffset].blue;
+
 				countIncluded--;
 			}
 
-			average = sum / countIncluded;
+			averageRed = sumRed / countIncluded;
+			averageGreen = sumGreen / countIncluded;
+			averageBlue = sumBlue / countIncluded;
+
 			outputPixelOffset = x + y * w;
-			setPixelColour(imageOut, colourType, outputPixelOffset, average);
+			
+			imageOut->data[outputPixelOffset].red = averageRed;
+			imageOut->data[outputPixelOffset].green = averageGreen;
+			imageOut->data[outputPixelOffset].blue = averageBlue;
 		}
 	}
 }
 
 // Blur one colour channel with sliding window
-void blurIteration(AccurateImage *imageOut, AccurateImage *imageIn, AccurateImage *tempImage, AccurateImage *firstTranspose, AccurateImage *secondTranspose, int colourType, int size) {
+void blurIteration(AccurateImage *imageOut, AccurateImage *imageIn, AccurateImage *tempImage, int size) {
 
 	// Blur rows
-	blurX(tempImage, imageIn, colourType, size);
-
-	// Transpose image for better cache locality during calculations
-	transpose(firstTranspose, tempImage, colourType);
+	blurX(tempImage, imageIn, size);
 
 	// Blur columns
-	blurX(secondTranspose, firstTranspose, colourType, size);
-
-	// Transpose back
-	transpose(imageOut, secondTranspose, colourType);
+	blurY(imageOut, tempImage, size);
 }
 
 // Perform the final step, and return it as ppm.
@@ -308,43 +331,29 @@ int main(int argc, char** argv) {
 	tempImage->data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * image->x * image->y);
 	tempImage->x = image->x;
 	tempImage->y = image->y;
-
-	AccurateImage *firstTranspose = (AccurateImage*)malloc(sizeof(AccurateImage));
-	firstTranspose->data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * image->x * image->y);
-	firstTranspose->x = image->y;
-	firstTranspose->y = image->x;
-
-	AccurateImage *secondTranspose = (AccurateImage*)malloc(sizeof(AccurateImage));
-	secondTranspose->data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * image->x * image->y);
-	secondTranspose->x = image->y;
-	secondTranspose->y = image->x;
 	
 	AccurateImage *imageAccurate1_tiny = convertToAccurateImage(image);
 	AccurateImage *imageAccurate2_tiny = convertToAccurateImage(image);
 	
 	// Process the tiny case:
-	for(int colour = 0; colour < 3; colour++) {
-		int size = 2;
-        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
-	}
+	int size = 2;
+	blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, size);
+	blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, size);
+	blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, size);
+	blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, size);
+	blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, size);
 	
-	
+
 	AccurateImage *imageAccurate1_small = convertToAccurateImage(image);
 	AccurateImage *imageAccurate2_small = convertToAccurateImage(image);
 	
 	// Process the small case:
-	for(int colour = 0; colour < 3; colour++) {
-		int size = 3;
-        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, firstTranspose, secondTranspose, colour, size);
-	}
+	size = 3;
+	blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, size);
+	blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, size);
+	blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, size);
+	blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, size);
+	blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, size);
 
     // an intermediate step can be saved for debugging like this
 //    writePPM("imageAccurate2_tiny.ppm", convertToPPPMImage(imageAccurate2_tiny));
@@ -353,27 +362,24 @@ int main(int argc, char** argv) {
 	AccurateImage *imageAccurate2_medium = convertToAccurateImage(image);
 	
 	// Process the medium case:
-	for(int colour = 0; colour < 3; colour++) {
-		int size = 5;
-        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, firstTranspose, secondTranspose, colour, size);
-	}
+	size = 5;
+	blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, size);
+	blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, size);
+	blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, size);
+	blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, size);
+	blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, size);
 	
 	AccurateImage *imageAccurate1_large = convertToAccurateImage(image);
 	AccurateImage *imageAccurate2_large = convertToAccurateImage(image);
 	
 	// Do each color channel
-	for(int colour = 0; colour < 3; colour++) {
-		int size = 8;
-        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, firstTranspose, secondTranspose, colour, size);
-        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, firstTranspose, secondTranspose, colour, size);
-	}
+	size = 8;
+	blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, size);
+	blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, size);
+	blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, size);
+	blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, size);
+	blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, size);
+	
 	// calculate difference
 	PPMImage *final_tiny = imageDifference(imageAccurate2_tiny, imageAccurate2_small);
     PPMImage *final_small = imageDifference(imageAccurate2_small, imageAccurate2_medium);
@@ -392,11 +398,4 @@ int main(int argc, char** argv) {
 	// Free temporary image
 	free(tempImage->data);
 	free(tempImage);
-
-	free(firstTranspose->data);
-	free(firstTranspose);
-
-	free(secondTranspose->data);
-	free(secondTranspose);
 }
-
