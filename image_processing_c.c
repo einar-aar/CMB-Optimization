@@ -113,16 +113,12 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 
 			countIncluded++;
 		}
-
-		double averageRed = sumRed / countIncluded;
-		double averageGreen = sumGreen / countIncluded;
-		double averageBlue = sumBlue / countIncluded;
-
+		
 		// Set values for first column
 		int outputPixelOffset = y * w;
-		imageOut->data[outputPixelOffset].red = averageRed;
-		imageOut->data[outputPixelOffset].green = averageGreen;
-		imageOut->data[outputPixelOffset].blue = averageBlue;
+		imageOut->data[outputPixelOffset].red = sumRed / countIncluded;
+		imageOut->data[outputPixelOffset].green = sumGreen / countIncluded;
+		imageOut->data[outputPixelOffset].blue = sumBlue / countIncluded;
 
 		// Slide window one column
 		for (int x = 1; x < w; x++) {
@@ -151,15 +147,11 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 				countIncluded--;
 			}
 
-			averageRed = sumRed / countIncluded;
-			averageGreen = sumGreen / countIncluded;
-			averageBlue = sumBlue / countIncluded;
-
 			outputPixelOffset = x + y * w;
 
-			imageOut->data[outputPixelOffset].red = averageRed;
-			imageOut->data[outputPixelOffset].green = averageGreen;
-			imageOut->data[outputPixelOffset].blue = averageBlue;
+			imageOut->data[outputPixelOffset].red = sumRed / countIncluded;
+			imageOut->data[outputPixelOffset].green = sumGreen / countIncluded;
+			imageOut->data[outputPixelOffset].blue = sumBlue / countIncluded;
 		}
 	}
 }
@@ -170,7 +162,7 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 	int h = imageIn->y;
 	int w = imageIn->x;
 
-	const int blockSize = 16;
+	const int blockSize = 64;
 
 	double sumRed[blockSize];
 	double sumGreen[blockSize];
@@ -216,22 +208,14 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 			countIncluded++;
 		}
 
-		double averageRed[blockWidth];
-		double averageGreen[blockWidth];
-		double averageBlue[blockWidth];
-
 		// Set values for first row
 		for (int i = 0; i < blockWidth; i++) {
 
 			int outputPixelOffset = x + i;
 
-			averageRed[i] = sumRed[i] / countIncluded;
-			averageGreen[i] = sumGreen[i] / countIncluded;
-			averageBlue[i] = sumBlue[i] / countIncluded;
-
-			imageOut->data[outputPixelOffset].red = averageRed[i];
-			imageOut->data[outputPixelOffset].green = averageGreen[i];
-			imageOut->data[outputPixelOffset].blue = averageBlue[i];
+			imageOut->data[outputPixelOffset].red = sumRed[i] / countIncluded;
+			imageOut->data[outputPixelOffset].green = sumGreen[i] / countIncluded;
+			imageOut->data[outputPixelOffset].blue = sumBlue[i] / countIncluded;
 		}
 
 		// Slide window one row higher
@@ -271,15 +255,11 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 
 			for (int i = 0; i < blockWidth; i++) {
 
-				averageRed[i] = sumRed[i] / countIncluded;
-				averageGreen[i] = sumGreen[i] / countIncluded;
-				averageBlue[i] = sumBlue[i] / countIncluded;
-
 				int outputPixelOffset = x + y * w + i;
 				
-				imageOut->data[outputPixelOffset].red = averageRed[i];
-				imageOut->data[outputPixelOffset].green = averageGreen[i];
-				imageOut->data[outputPixelOffset].blue = averageBlue[i];
+				imageOut->data[outputPixelOffset].red = sumRed[i] / countIncluded;
+				imageOut->data[outputPixelOffset].green = sumGreen[i] / countIncluded;
+				imageOut->data[outputPixelOffset].blue = sumBlue[i] / countIncluded;
 			}
 		}
 	}
