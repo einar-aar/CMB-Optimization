@@ -93,6 +93,7 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 	int h = imageIn->y;
 	int w = imageIn->x;
 
+	#pragma omp parallel for schedule(static)
 	for (int y = 0; y < h; y++) {
 
 		int countIncluded = 0;
@@ -113,7 +114,7 @@ void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 
 			countIncluded++;
 		}
-		
+
 		// Set values for first column
 		int outputPixelOffset = y * w;
 		imageOut->data[outputPixelOffset].red = sumRed / countIncluded;
@@ -164,11 +165,12 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
 
 	const int blockSize = 64;
 
-	double sumRed[blockSize];
-	double sumGreen[blockSize];
-	double sumBlue[blockSize];
-
+	#pragma omp parallel for schedule(static)
 	for (int x = 0; x < w; x += blockSize) {
+
+		double sumRed[blockSize];
+		double sumGreen[blockSize];
+		double sumBlue[blockSize];
 
 		int countIncluded = 0;
 		int lastX;
@@ -335,6 +337,7 @@ PPMImage * imageDifference(AccurateImage *imageInSmall, AccurateImage *imageInLa
 
 
 int main(int argc, char** argv) {
+
     // read image
     PPMImage *image;
     // select where to read the image from
