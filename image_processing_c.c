@@ -87,6 +87,26 @@ static inline double getPixelColour(AccurateImage *image, int colourType, int pi
 	}
 }
 
+// Transpose function for better cache locality for blurY
+static void transpose(AccurateImage *imageOut, AccurateImage *imageIn, int colourType) {
+
+	int inputW = imageIn->x;
+	int inputH = imageIn->y;
+
+	for (int y = 0; y < inputH; y++) {
+
+		for (int x = 0; x < inputW; x++) {
+
+			int outputPixel = x * inputH + y;
+			int inputPixel = y * inputW + x;
+			
+			double inputPixelValue = getPixelColour(imageIn, colourType, inputPixel);
+			setPixelColour(imageOut, colourType, outputPixel, inputPixelValue);
+		}
+	}
+}
+
+
 // Blur horizontal lines (rows) first with a sliding window approach
 void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int size) {
 
@@ -196,13 +216,19 @@ void blurY(AccurateImage *imageOut, AccurateImage *imageIn, int colourType, int 
 }
 
 // Blur one colour channel with sliding window
-void blurIteration(AccurateImage *imageOut, AccurateImage *imageIn, AccurateImage *tempImage, int colourType, int size) {
+void blurIteration(AccurateImage *imageOut, AccurateImage *imageIn, AccurateImage *tempImage, AccurateImage *firstTranspose, AccurateImage *secondTranspose, int colourType, int size) {
 
 	// Blur rows
 	blurX(tempImage, imageIn, colourType, size);
 
+	// Transpose image for better cache locality during calculations
+	transpose(firstTranspose, tempImage, colourType);
+
 	// Blur columns
-	blurY(imageOut, tempImage, colourType, size);
+	blurX(secondTranspose, firstTranspose, colourType, size);
+
+	// Transpose back
+	transpose(imageOut, secondTranspose, colourType);
 }
 
 // Perform the final step, and return it as ppm.
@@ -282,6 +308,16 @@ int main(int argc, char** argv) {
 	tempImage->data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * image->x * image->y);
 	tempImage->x = image->x;
 	tempImage->y = image->y;
+
+	AccurateImage *firstTranspose = (AccurateImage*)malloc(sizeof(AccurateImage));
+	firstTranspose->data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * image->x * image->y);
+	firstTranspose->x = image->y;
+	firstTranspose->y = image->x;
+
+	AccurateImage *secondTranspose = (AccurateImage*)malloc(sizeof(AccurateImage));
+	secondTranspose->data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * image->x * image->y);
+	secondTranspose->x = image->y;
+	secondTranspose->y = image->x;
 	
 	AccurateImage *imageAccurate1_tiny = convertToAccurateImage(image);
 	AccurateImage *imageAccurate2_tiny = convertToAccurateImage(image);
@@ -289,11 +325,11 @@ int main(int argc, char** argv) {
 	// Process the tiny case:
 	for(int colour = 0; colour < 3; colour++) {
 		int size = 2;
-        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, colour, size);
-        blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, colour, size);
-        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, colour, size);
-        blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, colour, size);
-        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, colour, size);
+        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_tiny, imageAccurate2_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, firstTranspose, secondTranspose, colour, size);
 	}
 	
 	
@@ -303,11 +339,11 @@ int main(int argc, char** argv) {
 	// Process the small case:
 	for(int colour = 0; colour < 3; colour++) {
 		int size = 3;
-        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, colour, size);
-        blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, colour, size);
-        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, colour, size);
-        blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, colour, size);
-        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, colour, size);
+        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_small, imageAccurate2_small, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_small, imageAccurate1_small, tempImage, firstTranspose, secondTranspose, colour, size);
 	}
 
     // an intermediate step can be saved for debugging like this
@@ -319,11 +355,11 @@ int main(int argc, char** argv) {
 	// Process the medium case:
 	for(int colour = 0; colour < 3; colour++) {
 		int size = 5;
-        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, colour, size);
-        blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, colour, size);
-        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, colour, size);
-        blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, colour, size);
-        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, colour, size);
+        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, firstTranspose, secondTranspose, colour, size);
 	}
 	
 	AccurateImage *imageAccurate1_large = convertToAccurateImage(image);
@@ -332,11 +368,11 @@ int main(int argc, char** argv) {
 	// Do each color channel
 	for(int colour = 0; colour < 3; colour++) {
 		int size = 8;
-        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, colour, size);
-        blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, colour, size);
-        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, colour, size);
-        blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, colour, size);
-        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, colour, size);
+        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate1_large, imageAccurate2_large, tempImage, firstTranspose, secondTranspose, colour, size);
+        blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, firstTranspose, secondTranspose, colour, size);
 	}
 	// calculate difference
 	PPMImage *final_tiny = imageDifference(imageAccurate2_tiny, imageAccurate2_small);
@@ -356,5 +392,11 @@ int main(int argc, char** argv) {
 	// Free temporary image
 	free(tempImage->data);
 	free(tempImage);
+
+	free(firstTranspose->data);
+	free(firstTranspose);
+
+	free(secondTranspose->data);
+	free(secondTranspose);
 }
 
