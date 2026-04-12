@@ -51,6 +51,8 @@ PPMImage * convertToPPPMImage(AccurateImage *imageIn) {
     return imageOut;
 }
 
+// UNUSED HELPER FUNCTIONS IN THIS VERSION
+/*
 // Blur helper functions
 // Set colour
 static inline void setPixelColour(AccurateImage *image, int colourType, int pixel, double val) {
@@ -86,6 +88,7 @@ static inline double getPixelColour(AccurateImage *image, int colourType, int pi
 			return 0.0;
 	}
 }
+*/
 
 // Blur horizontal lines (rows) first with a sliding window approach
 void blurX(AccurateImage *imageOut, AccurateImage *imageIn, int size) {
@@ -335,6 +338,22 @@ PPMImage * imageDifference(AccurateImage *imageInSmall, AccurateImage *imageInLa
 	return imageOut;
 }
 
+// Helper for instantiating temporary images
+static inline AccurateImage *createImage(int x, int y) {
+
+	AccurateImage *image = malloc(sizeof(AccurateImage));
+	image->x = x;
+	image->y = y;
+	image->data = malloc(sizeof(AccuratePixel) * x * y);
+
+	return image;
+}
+
+// Helper for copying pixel data
+static inline void copyImage(AccurateImage* imageOut, AccurateImage* imageIn) {
+	memcpy(imageOut->data, imageIn->data, sizeof(AccuratePixel) * imageIn->x * imageIn->y);
+	return;
+}
 
 int main(int argc, char** argv) {
 
@@ -351,14 +370,17 @@ int main(int argc, char** argv) {
 	
 	// Need to set up an temporary image to perform operations on, to ensure all row operations
 	// blurY operates on pixels after blurX, and not updated values during blurY
-	AccurateImage *tempImage = (AccurateImage*)malloc(sizeof(AccurateImage));
-	tempImage->data = (AccuratePixel*)malloc(sizeof(AccuratePixel) * image->x * image->y);
-	tempImage->x = image->x;
-	tempImage->y = image->y;
+	AccurateImage *tempImage = createImage(image->x, image->y);
+
+	// Create images to process. Only 1 call to convertToAccurateImage to create a base image,
+	// then copy data from that image
+	AccurateImage *foundationImage = convertToAccurateImage(image);
 	
-	AccurateImage *imageAccurate1_tiny = convertToAccurateImage(image);
-	AccurateImage *imageAccurate2_tiny = convertToAccurateImage(image);
-	
+	AccurateImage *imageAccurate1_tiny = createImage(image->x, image->y);
+	AccurateImage *imageAccurate2_tiny = createImage(image->x, image->y);
+	copyImage(imageAccurate1_tiny, foundationImage);
+	copyImage(imageAccurate2_tiny, foundationImage);
+
 	// Process the tiny case:
 	int size = 2;
 	blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, size);
@@ -368,8 +390,10 @@ int main(int argc, char** argv) {
 	blurIteration(imageAccurate2_tiny, imageAccurate1_tiny, tempImage, size);
 	
 
-	AccurateImage *imageAccurate1_small = convertToAccurateImage(image);
-	AccurateImage *imageAccurate2_small = convertToAccurateImage(image);
+	AccurateImage *imageAccurate1_small = createImage(image->x, image->y);
+	AccurateImage *imageAccurate2_small = createImage(image->x, image->y);
+	copyImage(imageAccurate1_small, foundationImage);
+	copyImage(imageAccurate2_small, foundationImage);
 	
 	// Process the small case:
 	size = 3;
@@ -382,9 +406,10 @@ int main(int argc, char** argv) {
     // an intermediate step can be saved for debugging like this
 //    writePPM("imageAccurate2_tiny.ppm", convertToPPPMImage(imageAccurate2_tiny));
 	
-	AccurateImage *imageAccurate1_medium = convertToAccurateImage(image);
-	AccurateImage *imageAccurate2_medium = convertToAccurateImage(image);
-	
+	AccurateImage *imageAccurate1_medium = createImage(image->x, image->y);
+	AccurateImage *imageAccurate2_medium = createImage(image->x, image->y);
+	copyImage(imageAccurate1_medium, foundationImage);
+	copyImage(imageAccurate2_medium, foundationImage);
 	// Process the medium case:
 	size = 5;
 	blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, size);
@@ -393,9 +418,11 @@ int main(int argc, char** argv) {
 	blurIteration(imageAccurate1_medium, imageAccurate2_medium, tempImage, size);
 	blurIteration(imageAccurate2_medium, imageAccurate1_medium, tempImage, size);
 	
-	AccurateImage *imageAccurate1_large = convertToAccurateImage(image);
-	AccurateImage *imageAccurate2_large = convertToAccurateImage(image);
 	
+	AccurateImage *imageAccurate1_large = createImage(image->x, image->y);
+	AccurateImage *imageAccurate2_large = createImage(image->x, image->y);
+	copyImage(imageAccurate1_large, foundationImage);
+	copyImage(imageAccurate2_large, foundationImage);
 	// Do each color channel
 	size = 8;
 	blurIteration(imageAccurate2_large, imageAccurate1_large, tempImage, size);
